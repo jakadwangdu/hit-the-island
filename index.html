@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hit The Island</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* General styling for the game environment */
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+            background-color: #F5F2F9;
+        }
+
+        /* Set the main game container to fill the viewport */
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+
+        }
+
+        /* Particle base style */
+        .particle {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #000;
+            pointer-events: none;
+            will-change: transform, opacity;
+        }
+
+        /* Ensure smooth movement uses GPU */
+        .will-change-transform {
+            will-change: transform;
+            /* Disable transitions by default for performance-critical elements */
+            transition: none; 
+        }
+        
+        /* Transition style for the game over modal animation */
+        .menu-modal-transition {
+            transition: all 0.7s cubic-bezier(0.83, 0, 0.17, 1);
+        }
+        
+        /* Keyframes for simple fade in for the menu content */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-in-fade {
+            animation: fadeIn 0.5s ease-out 0.5s forwards;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container" class="overflow-hidden select-none touch-none bg-[#F5F2F9]">
+        
+        <!-- Dynamic Island (Score Display) -->
+        <div class="absolute top-0 left-0 w-full flex justify-center pt-5 pointer-events-none z-50">
+            <div 
+                id="island"
+                class="bg-black rounded-[24px] flex items-center justify-center text-white font-black text-2xl shadow-xl will-change-transform"
+                style="width: 120px; height: 36px;"
+            >
+               <span id="score-display">0</span>
+            </div>
+        </div>
+
+        <!-- --- Game Layer --- -->
+        <!-- Ball -->
+        <div 
+            id="ball"
+            class="absolute bg-black rounded-full shadow-sm will-change-transform"
+            style="width: 20px; height: 20px; top: 0; left: 0; opacity: 0;"
+        ></div>
+        
+        <!-- Paddle -->
+        <div 
+            id="paddle"
+            class="absolute bg-black rounded-full shadow-2xl will-change-transform"
+            style="width: 100px; height: 20px; top: 0; left: 0; opacity: 0;"
+        >
+            <div class="absolute top-1 left-2 right-2 h-[2px] bg-white/20 rounded-full"></div>
+        </div>
+
+        <!-- Particle Container (Used by JS to spawn particles) -->
+        <div id="particle-container" class="absolute inset-0 pointer-events-none"></div>
+
+        <!-- --- Menus (Animated) --- -->
+        <div id="menu-overlay" class="absolute inset-0 z-40 bg-[#F5F2F9]/90 backdrop-blur-sm hidden">
+            
+            <!-- Animated Container -->
+            <div 
+                id="menu-modal"
+                class="absolute left-1/2 transform -translate-x-1/2 flex flex-col items-center p-8 bg-black text-white shadow-2xl menu-modal-transition"
+            >
+                <!-- Content visible when expanded (Menu or Game Over) -->
+                <div id="menu-content" class="w-full text-center">
+                    <h1 id="menu-title" class="text-3xl font-black mb-4 tracking-tighter">HIT THE ISLAND</h1>
+                    
+                    <div class="mb-10 flex flex-col items-center gap-2">
+                        <span id="score-label" class="text-neutral-400 font-medium tracking-widest text-sm uppercase">High Score</span>
+                        <span id="final-score-display" class="text-5xl font-black">0</span>
+                    </div>
+
+                    <button 
+                        id="start-button"
+                        class="group relative px-10 py-4 bg-white text-black rounded-full font-bold text-lg shadow-lg hover:scale-105 active:scale-95 transition-all overflow-hidden flex items-center gap-3 justify-center"
+                    >
+                        <!-- Play Icon (SVG) -->
+                        <svg id="play-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3" />
+                        </svg>
+                        <!-- Rotate Icon (SVG) -->
+                        <svg id="retry-icon" class="hidden" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 4v6h6" />
+                            <path d="M3 20a10 10 0 1 0 0-16" />
+                        </svg>
+                        <span id="start-button-text">START GAME</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- --- Footer Stats --- -->
+        <div class="absolute bottom-10 left-0 w-full px-8 flex justify-between items-end pointer-events-none z-10 opacity-50">
+            <div class="flex flex-col gap-1">
+               <div class="text-xs font-bold tracking-widest text-black/40">MODE</div>
+               <div class="text-sm font-black text-black">CLASSIC</div>
+            </div>
+            <div class="flex items-center gap-2">
+               <span class="text-2xl font-black text-black">119</span>
+               <!-- Star Icon (SVG) -->
+               <svg class="fill-yellow-400 text-yellow-400" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                   <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+               </svg>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const ISLAND_WIDTH_BASE = 120;
+        const ISLAND_HEIGHT_BASE = 36;
+        const BALL_RADIUS = 10;
+        const PADDLE_WIDTH = 100;
+        const PADDLE_HEIGHT = 20;
+
+        // --- DOM Elements ---
+        const ballEl = document.getElementById('ball');
+        const paddleEl = document.getElementById('paddle');
+        const scoreDisplayEl = document.getElementById('score-display');
+        const containerEl = document.getElementById('game-container');
+        const particleContainerEl = document.getElementById('particle-container');
+        
+        // Menu Elements
+        const menuOverlayEl = document.getElementById('menu-overlay');
+        const menuModalEl = document.getElementById('menu-modal');
+        const menuTitleEl = document.getElementById('menu-title');
+        const scoreLabelEl = document.getElementById('score-label');
+        const finalScoreDisplayEl = document.getElementById('final-score-display');
+        const startButtonEl = document.getElementById('start-button');
+        const startButtonTextEl = document.getElementById('start-button-text');
+        const playIconEl = document.getElementById('play-icon');
+        const retryIconEl = document.getElementById('retry-icon');
+
+        // --- Global State & Physics ---
+        let gameState = 'menu'; // menu, playing, gameover
+        let score = 0;
+        let highScore = 0;
+        let isGameOverAnimating = false;
+        let requestRef = null;
+        let paddleY = 0; 
+        
+        let physics = {
+            ball: { x: 0, y: 0, vx: 0, vy: 0 },
+            paddleX: 0,
+            gameWidth: 0,
+            gameHeight: 0,
+            particles: []
+        };
+
+        // --- Initialization & Resizing ---
+        const handleResize = () => {
+            if (containerEl) {
+                const rect = containerEl.getBoundingClientRect();
+                physics.gameWidth = rect.width;
+                physics.gameHeight = rect.height;
+                paddleY = rect.height - 120; // Fixed Y position for paddle
+                
+                if (gameState === 'menu') {
+                    physics.ball.x = physics.gameWidth / 2;
+                    physics.ball.y = physics.gameHeight / 2 + 100;
+                    physics.paddleX = physics.gameWidth / 2 - PADDLE_WIDTH / 2;
+                    updateDOM();
+                }
+            }
+        };
+
+        const initGame = () => {
+            // Load High Score (using localStorage for persistence)
+            highScore = parseInt(localStorage.getItem('hitTheIslandHighScore') || '0', 10);
+            finalScoreDisplayEl.textContent = highScore;
+            
+            // Set initial overlay state
+            setGameState('menu'); 
+
+            window.addEventListener('resize', handleResize);
+            handleResize();
+
+            // Input listeners
+            containerEl.addEventListener('mousemove', handleInput);
+            containerEl.addEventListener('touchmove', handleTouchInput);
+            startButtonEl.addEventListener('click', startGame);
+        };
+
+        const handleTouchInput = (e) => {
+             e.preventDefault(); // Prevent scrolling
+             if (e.touches && e.touches.length > 0) {
+                 handleInput({ clientX: e.touches[0].clientX });
+             }
+        };
+
+        const handleInput = (e) => {
+            if (gameState !== 'playing' || !physics.gameWidth) return;
+            
+            const clientX = e.clientX;
+            let x = clientX - PADDLE_WIDTH / 2;
+            x = Math.max(0, Math.min(physics.gameWidth - PADDLE_WIDTH, x));
+            physics.paddleX = x;
+        };
+
+        // --- Game Loop (Optimized for performance) ---
+        const gameLoop = () => {
+            if (gameState !== 'playing') return;
+
+            const p = physics;
+            
+            // 1. Update Ball Position
+            p.ball.x += p.ball.vx;
+            p.ball.y += p.ball.vy;
+
+            // 2. Wall Collisions
+            if (p.ball.x - BALL_RADIUS <= 0) {
+                p.ball.x = BALL_RADIUS;
+                p.ball.vx *= -1;
+            } else if (p.ball.x + BALL_RADIUS >= p.gameWidth) {
+                p.ball.x = p.gameWidth - BALL_RADIUS;
+                p.ball.vx *= -1;
+            }
+            if (p.ball.y - BALL_RADIUS <= 0) {
+                p.ball.y = BALL_RADIUS;
+                p.ball.vy *= -1;
+            }
+
+            // Bottom (Game Over)
+            if (p.ball.y - BALL_RADIUS > p.gameHeight) {
+                handleGameOver();
+                return;
+            }
+
+            // 3. Paddle Collision
+            const currentPaddleY = paddleY;
+            
+            if (
+                p.ball.y + BALL_RADIUS >= currentPaddleY && 
+                p.ball.y - BALL_RADIUS <= currentPaddleY + PADDLE_HEIGHT &&
+                p.ball.x + BALL_RADIUS >= p.paddleX &&
+                p.ball.x - BALL_RADIUS <= p.paddleX + PADDLE_WIDTH
+            ) {
+                if (p.ball.vy > 0) {
+                    p.ball.y = currentPaddleY - BALL_RADIUS;
+                    p.ball.vy *= -1;
+
+                    // Add Spin and Speed
+                    const center = p.paddleX + PADDLE_WIDTH / 2;
+                    const hitPoint = (p.ball.x - center) / (PADDLE_WIDTH / 2);
+                    p.ball.vx = hitPoint * 12;
+                    const speed = Math.sqrt(p.ball.vx**2 + p.ball.vy**2);
+                    const newSpeed = Math.min(speed * 1.05, 25); 
+                    const angle = Math.atan2(p.ball.vy, p.ball.vx);
+                    p.ball.vx = Math.cos(angle) * newSpeed;
+                    p.ball.vy = Math.sin(angle) * newSpeed;
+
+                    // --- Paddle Squish Feedback (Direct DOM) ---
+                    if (paddleEl) {
+                        // Apply squish (scale 1.1x, 0.9y)
+                        paddleEl.style.transform = `translate3d(${p.paddleX}px, ${currentPaddleY}px, 0) scale(1.1, 0.9)`;
+                        paddleEl.style.transition = 'transform 0.05s linear';
+                        
+                        // Remove squish after short delay
+                        setTimeout(() => {
+                            if(paddleEl) {
+                                // Reset transition for smooth movement
+                                paddleEl.style.transition = 'none'; 
+                            }
+                        }, 50);
+                    }
+                    spawnParticles(p.ball.x, p.ball.y);
+                }
+            }
+
+            // 4. Island Collision (Target)
+            const islandX = p.gameWidth / 2 - ISLAND_WIDTH_BASE / 2;
+            const islandY = 20;
+
+            if (
+                p.ball.y - BALL_RADIUS <= islandY + ISLAND_HEIGHT_BASE &&
+                p.ball.y + BALL_RADIUS >= islandY &&
+                p.ball.x + BALL_RADIUS >= islandX &&
+                p.ball.x - BALL_RADIUS <= islandX + ISLAND_WIDTH_BASE
+            ) {
+                if (Math.abs(p.ball.x - p.gameWidth/2) < (ISLAND_WIDTH_BASE/2 + BALL_RADIUS)) {
+                    if (p.ball.vy < 0) {
+                        p.ball.vy *= -1;
+                        handleScore(); 
+                    } else {
+                        p.ball.vy = Math.abs(p.ball.vy);
+                    }
+                }
+            }
+
+            // 5. Update Particles
+            updateParticles();
+
+            // 6. RENDER EVERYTHING (Direct DOM updates for lag-free movement)
+            updateDOM();
+
+            requestRef = requestAnimationFrame(gameLoop);
+        };
+
+        // --- DOM Update (The core rendering function) ---
+        const updateDOM = () => {
+            const p = physics;
+            
+            // Ball (uses translate3d for GPU acceleration)
+            if (ballEl) {
+                ballEl.style.transform = `translate3d(${p.ball.x - BALL_RADIUS}px, ${p.ball.y - BALL_RADIUS}px, 0)`;
+            }
+            // Paddle (Only apply non-squish transform if transition is 'none')
+            if (paddleEl && paddleEl.style.transition !== 'transform 0.05s linear') {
+                paddleEl.style.transform = `translate3d(${p.paddleX}px, ${paddleY}px, 0)`;
+            }
+            // Particles
+            p.particles.forEach(part => {
+                if (part.el) {
+                    part.el.style.transform = `translate3d(${part.x}px, ${part.y}px, 0) scale(${part.life})`;
+                    part.el.style.opacity = part.life;
+                }
+            });
+        };
+
+
+        // --- Game State & Event Handlers ---
+
+        const updateMenuModal = (isGameOver) => {
+            // Apply styles to control the transition
+            menuModalEl.style.width = isGameOver || gameState === 'menu' ? '85%' : `${ISLAND_WIDTH_BASE}px`;
+            menuModalEl.style.height = isGameOver || gameState === 'menu' ? '400px' : `${ISLAND_HEIGHT_BASE}px`;
+            menuModalEl.style.top = isGameOver || gameState === 'menu' ? '50%' : '20px';
+            menuModalEl.style.borderRadius = isGameOver || gameState === 'menu' ? '40px' : '24px';
+            menuModalEl.style.transform = isGameOver || gameState === 'menu' 
+                ? 'translate(-50%, -50%)' 
+                : 'translate(-50%, 0)';
+            menuModalEl.style.opacity = isGameOver || gameState === 'menu' ? 1 : 0.8;
+
+            // Content update
+            if (isGameOver) {
+                menuTitleEl.textContent = 'GAME OVER';
+                scoreLabelEl.textContent = 'Final Score';
+                finalScoreDisplayEl.textContent = score;
+                startButtonTextEl.textContent = 'TRY AGAIN';
+                playIconEl.classList.add('hidden');
+                retryIconEl.classList.remove('hidden');
+            } else {
+                menuTitleEl.textContent = 'HIT THE ISLAND';
+                scoreLabelEl.textContent = 'High Score';
+                finalScoreDisplayEl.textContent = highScore;
+                startButtonTextEl.textContent = 'START GAME';
+                playIconEl.classList.remove('hidden');
+                retryIconEl.classList.add('hidden');
+            }
+
+            // Show the content only when expanded (using a class for fade-in)
+            const menuContentEl = document.getElementById('menu-content');
+            menuContentEl.classList.toggle('animate-in-fade', isGameOver || gameState === 'menu');
+        };
+
+        const setGameState = (newState) => {
+            gameState = newState;
+            if (newState === 'playing') {
+                menuOverlayEl.classList.add('hidden');
+                ballEl.style.opacity = 1;
+                paddleEl.style.opacity = 1;
+                // Start the loop only if not already running
+                if (!requestRef) {
+                    requestRef = requestAnimationFrame(gameLoop);
+                }
+            } else {
+                menuOverlayEl.classList.remove('hidden');
+                ballEl.style.opacity = 0;
+                paddleEl.style.opacity = 0;
+                cancelAnimationFrame(requestRef);
+                requestRef = null; // Clear the ref
+                
+                if (newState === 'menu') {
+                     updateMenuModal(false);
+                }
+            }
+        };
+
+        const handleScore = () => {
+            score += 1;
+            scoreDisplayEl.textContent = score;
+            spawnParticles(physics.gameWidth/2, 50);
+        };
+
+        const handleGameOver = () => {
+            setGameState('gameover');
+            
+            // Update High Score
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('hitTheIslandHighScore', highScore.toString());
+            }
+
+            // Animate Game Over pop-up
+            isGameOverAnimating = false;
+            updateMenuModal(false); // Collapsed state first
+            
+            setTimeout(() => {
+                isGameOverAnimating = true; 
+                updateMenuModal(true); // Expanded state
+            }, 50); 
+        };
+
+        const startGame = () => {
+            // Reset Score
+            score = 0;
+            scoreDisplayEl.textContent = '0';
+            
+            // Reset Physics
+            // Center player paddle
+            physics.paddleX = physics.gameWidth / 2 - PADDLE_WIDTH / 2;
+            paddleEl.style.transform = `translate3d(${physics.paddleX}px, ${paddleY}px, 0)`;
+
+            // Reduced Ball Speed for a gentler start (vx: 6, vy: 8)
+            physics.ball = {
+                x: physics.gameWidth / 2,
+                y: physics.gameHeight / 2,
+                vx: (Math.random() - 0.5) * 6, 
+                vy: 8 
+            };
+            
+            // Clear all existing particles
+            physics.particles.forEach(p => p.el.remove());
+            physics.particles = [];
+            
+            isGameOverAnimating = false; 
+            setGameState('playing');
+        };
+
+
+        // --- Particle System ---
+        const spawnParticles = (x, y) => {
+            if (!particleContainerEl) return;
+
+            for (let i = 0; i < 5; i++) {
+                const el = document.createElement('div');
+                el.className = 'particle';
+                particleContainerEl.appendChild(el);
+                
+                physics.particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 15,
+                    vy: (Math.random() - 0.5) * 15,
+                    life: 1.0,
+                    el
+                });
+            }
+        };
+
+        const updateParticles = () => {
+            const p = physics;
+            for (let i = p.particles.length - 1; i >= 0; i--) {
+                const part = p.particles[i];
+                part.x += part.vx;
+                part.y += part.vy;
+                part.life -= 0.05;
+                
+                if (part.life <= 0) {
+                    if (part.el) part.el.remove();
+                    p.particles.splice(i, 1);
+                }
+            }
+        };
+
+
+        // Start the game initialization when the window is fully loaded
+        window.onload = initGame;
+    </script>
+
+</body>
+</html>
